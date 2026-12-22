@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "servemesh"
+version = "0.1.0"
+description = "An SLO-aware router for self-hosted LLM inference: prefix-cache and adapter-aware placement, deadline admission control, an EDF router queue, failover, autoscaling signals and global token rate limits."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+  "httpx>=0.27",
+  "pyyaml>=6.0",
+  "typer>=0.12",
+  "prometheus-client>=0.20",
+  "opentelemetry-api>=1.25",
+  "redis>=5.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.2", "ruff>=0.6", "mypy>=1.11", "types-PyYAML"]
+
+[project.scripts]
+servemesh = "servemesh.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/servemesh"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["typer.Option", "typer.Argument", "pathlib.Path"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
