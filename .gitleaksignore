@@ -1,0 +1,3 @@
+# Placeholder demo keys in curl examples, since replaced by environment variables.
+6205c6bff5b5c373b5b879224e43ee741467a409:.github/workflows/ci.yml:curl-auth-header:84
+6205c6bff5b5c373b5b879224e43ee741467a409:README.md:curl-auth-header:92
