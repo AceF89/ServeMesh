@@ -1,0 +1,9 @@
+# Default gitleaks rules, plus one allowlist entry: attributes that hold token *counts*
+# (cached_tokens, stream_tokens) are not credentials, but the generic-api-key rule
+# matches "<name>_tokens = <expression>" when the expression looks random enough.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Token-count attributes, not secrets"
+regexes = ['''^\w+\.(?:cached|stream)_tokens$''']
