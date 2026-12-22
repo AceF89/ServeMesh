@@ -1,0 +1,26 @@
+# Two real Ollama replicas behind ServeMesh (CPU works; add GPUs with `deploy.resources`).
+#   export OLLAMA_MODEL=<ollama-model-tag>
+#   docker compose -f deploy/ollama/docker-compose.yml up -d --build
+#   docker compose -f deploy/ollama/docker-compose.yml exec ollama-1 ollama pull "$OLLAMA_MODEL"
+#   docker compose -f deploy/ollama/docker-compose.yml exec ollama-2 ollama pull "$OLLAMA_MODEL"
+#   servemesh loadtest --url http://localhost:8000 --key "$DEMO_TENANT_KEY" --rps 1 --duration 120
+# Ollama reports no cached-token counts, so the router's prefix index runs open-loop here.
+services:
+  ollama-1:
+    image: ollama/ollama:0.5.4
+    volumes: ["ollama:/root/.ollama"]
+  ollama-2:
+    image: ollama/ollama:0.5.4
+    volumes: ["ollama:/root/.ollama"]
+  router:
+    build: ../..
+    image: servemesh:local
+    command: ["serve", "-c", "/cfg/router.yaml", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      OLLAMA_MODEL: ${OLLAMA_MODEL:?set OLLAMA_MODEL}
+      DEMO_TENANT_KEY: ${DEMO_TENANT_KEY:-local-demo-key}
+    volumes: ["./router.yaml:/cfg/router.yaml:ro"]
+    ports: ["8000:8000"]
+    depends_on: [ollama-1, ollama-2]
+volumes:
+  ollama: {}

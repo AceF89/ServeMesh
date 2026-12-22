@@ -1,0 +1,27 @@
+# Profile numbers are placeholders for a small model on CPU; measure yours with
+# `servemesh loadtest` against a single replica and adjust prefill_s_per_token.
+replicas:
+  - id: ollama-1
+    url: http://ollama-1:11434
+    model: base
+    upstream_model: ${OLLAMA_MODEL}
+    health_path: /api/version
+    profile: {kv_blocks: 512, max_num_seqs: 4, max_batched_tokens: 512,
+              prefill_s_per_token: 0.002, decode_s_per_seq: 0.03, step_base_s: 0.02}
+  - id: ollama-2
+    url: http://ollama-2:11434
+    model: base
+    upstream_model: ${OLLAMA_MODEL}
+    health_path: /api/version
+    profile: {kv_blocks: 512, max_num_seqs: 4, max_batched_tokens: 512,
+              prefill_s_per_token: 0.002, decode_s_per_seq: 0.03, step_base_s: 0.02}
+router:
+  policy: slo
+  index_mode: approx
+  adapt_index: false
+  first_token_timeout_floor_s: 20
+  slos:
+    interactive: {ttft_s: 10.0}
+    batch: {ttft_s: 120.0}
+tenants:
+  - {name: demo, key: "${DEMO_TENANT_KEY}"}

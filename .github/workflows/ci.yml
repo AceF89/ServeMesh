@@ -1,0 +1,98 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.13"]
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+    env:
+      REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - name: Install
+        run: uv venv --python ${{ matrix.python }} && uv pip install -e ".[dev]"
+      - name: Lint
+        run: .venv/bin/ruff check src tests
+      - name: Type-check
+        run: .venv/bin/mypy src
+      - name: Test
+        run: .venv/bin/pytest -q
+
+  benchmark-gate:
+    # Routing, overload, adapter, failover, autoscaling and rate-limit requirements.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - name: Install
+        run: uv venv --python 3.12 && uv pip install -e .
+      - name: Benchmarks
+        run: .venv/bin/servemesh bench --out ci-results --gate
+      - name: Summary
+        if: always()
+        run: cat ci-results/benchmark.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark
+          path: ci-results/
+
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v3
+      - name: Install
+        run: uv venv --python 3.12 && uv pip install -e . pip-audit cyclonedx-bom
+      - name: Dependency vulnerabilities (pip-audit)
+        run: .venv/bin/pip-audit --skip-editable --progress-spinner off
+      - name: Software bill of materials (CycloneDX)
+        run: .venv/bin/cyclonedx-py environment .venv --output-format JSON --output-file sbom.json
+      - name: Secret scan (gitleaks)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2 \
+            detect --source /repo --redact --no-banner
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.json
+
+  stack:
+    # The compose stack: router, three replicas, Redis. Kill a replica mid-test.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start
+        run: docker compose -f deploy/docker-compose.yml up -d --build router replica-1 replica-2 replica-3 redis
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 60); do curl -sf localhost:8000/readyz && break; sleep 1; done
+          ask() {
+            curl -s -o out.json -w '%{http_code}' localhost:8000/v1/chat/completions \
+              -H 'authorization: Bearer local-demo-key' -H 'content-type: application/json' \
+              -d "{\"model\":\"base\",\"max_tokens\":8,\"messages\":[{\"role\":\"user\",\"content\":\"$1\"}]}"
+          }
+          test "$(ask hello)" = 200 && cat out.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/v1/chat/completions \
+            -H 'content-type: application/json' -d '{"model":"base","messages":[]}')" = 401
+          docker compose -f deploy/docker-compose.yml stop replica-1
+          for i in 1 2 3 4 5 6; do test "$(ask "after-$i")" = 200; done
+          curl -sf localhost:8000/metrics | grep -E '^servemesh_requests_total'
+      - name: Logs
+        if: failure()
+        run: docker compose -f deploy/docker-compose.yml logs router

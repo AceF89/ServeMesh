@@ -1,0 +1,53 @@
+# ServeMesh router configuration. Values like ${NAME} come from the environment
+# (see .env.example); ${NAME:-default} supplies a fallback.
+
+replicas:
+  - id: r1
+    url: ${REPLICA_1_URL:-http://127.0.0.1:9001}
+    model: base                       # name clients use
+    upstream_model: ${UPSTREAM_MODEL:-base}   # name the replica expects
+    adapters:                         # client adapter name -> upstream model/adapter name
+      support: ${ADAPTER_SUPPORT:-support}
+    # Cost model used for TTFT prediction; measure your hardware and set these.
+    profile: {kv_blocks: 8192, max_num_seqs: 128, max_batched_tokens: 1024,
+              prefill_s_per_token: 0.0001, decode_s_per_seq: 0.0003, max_loras: 4}
+  - id: r2
+    url: ${REPLICA_2_URL:-http://127.0.0.1:9002}
+    model: base
+    upstream_model: ${UPSTREAM_MODEL:-base}
+    adapters:
+      support: ${ADAPTER_SUPPORT:-support}
+    profile: {kv_blocks: 8192, max_num_seqs: 128, max_batched_tokens: 1024,
+              prefill_s_per_token: 0.0001, decode_s_per_seq: 0.0003, max_loras: 4}
+
+router:
+  policy: slo                 # round_robin | least_outstanding | p2c | consistent_hash | prefix_affinity | slo
+  admission: true
+  router_queue: true
+  index_mode: approx          # none | approx | precise
+  dispatch_horizon_s: 0.9
+  max_attempts: 2
+  first_token_timeout_floor_s: 2.0
+  slos:
+    interactive: {ttft_s: 1.5, tpot_s: 0.1}
+    batch: {ttft_s: 30.0}
+
+tenants:
+  - name: search
+    key: ${TENANT_SEARCH_KEY}
+    tokens_per_s: 20000
+    burst: 80000
+  - name: batch-jobs
+    key: ${TENANT_BATCH_KEY}
+    tokens_per_s: 5000
+
+ratelimit:
+  backend: ${RATELIMIT_BACKEND:-memory}   # memory | redis
+  redis_url: ${REDIS_URL:-}
+  mode: leased                            # central | leased
+  lease_tokens: 1000                      # minimum lease; grows with local spend
+  lease_ttl_s: 5.0
+  fallback_share: 0.5                     # share of each limit a router admits while Redis is down
+
+admin_key: ${SERVEMESH_ADMIN_KEY}
+health_interval_s: 5

@@ -1,0 +1,16 @@
+# Router config for deploy/docker-compose.yml: three simulated replicas, shared limits in Redis.
+replicas:
+  - {id: replica-1, url: "http://replica-1:9000", model: base, adapters: {support: support}}
+  - {id: replica-2, url: "http://replica-2:9000", model: base, adapters: {support: support}}
+  - {id: replica-3, url: "http://replica-3:9000", model: base, adapters: {support: support}}
+router:
+  policy: slo
+  index_mode: approx
+tenants:
+  - {name: demo, key: "${DEMO_TENANT_KEY}", tokens_per_s: 50000}
+ratelimit:
+  backend: redis
+  redis_url: "redis://redis:6379/0"
+  mode: leased
+admin_key: "${SERVEMESH_ADMIN_KEY}"
+health_interval_s: 2
