@@ -75,6 +75,8 @@ jobs:
   stack:
     # The compose stack: router, three replicas, Redis. Kill a replica mid-test.
     runs-on: ubuntu-latest
+    env:
+      DEMO_TENANT_KEY: ci-demo-key
     steps:
       - uses: actions/checkout@v4
       - name: Start
@@ -84,7 +86,7 @@ jobs:
           for i in $(seq 1 60); do curl -sf localhost:8000/readyz && break; sleep 1; done
           ask() {
             curl -s -o out.json -w '%{http_code}' localhost:8000/v1/chat/completions \
-              -H 'authorization: Bearer local-demo-key' -H 'content-type: application/json' \
+              -H "authorization: Bearer $DEMO_TENANT_KEY" -H 'content-type: application/json' \
               -d "{\"model\":\"base\",\"max_tokens\":8,\"messages\":[{\"role\":\"user\",\"content\":\"$1\"}]}"
           }
           test "$(ask hello)" = 200 && cat out.json

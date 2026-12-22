@@ -88,8 +88,9 @@ A local stack with three simulated GPU replicas, Redis, Prometheus and a provisi
 Grafana dashboard:
 
 ```bash
+export DEMO_TENANT_KEY=local-demo-key   # the compose default
 docker compose -f deploy/docker-compose.yml up -d --build
-curl localhost:8000/v1/chat/completions -H 'authorization: Bearer local-demo-key' \
+curl localhost:8000/v1/chat/completions -H "authorization: Bearer $DEMO_TENANT_KEY" \
   -H 'content-type: application/json' \
   -d '{"model":"base","messages":[{"role":"user","content":"hello"}],"stream":true}'
 ```
